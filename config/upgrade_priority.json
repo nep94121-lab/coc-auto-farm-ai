@@ -2,25 +2,7 @@
   "builder_focus": {
     "target_builders": 6,
     "allow_goblin_builder": false,
-    "focus_mode": "top_count_highest_level",
-    "selection_strategy": "highest_level_first",
-    "priority_targets": [
-      {
-        "name": "Archer Tower",
-        "max_level": 21,
-        "target_count": 3,
-        "selection_order": "highest_level_under_max",
-        "notes": "3 tho xay uu tien nang 3 Archer Tower co level cao nhat hien tai len Level 21"
-      },
-      {
-        "name": "Cannon",
-        "max_level": 21,
-        "target_count": 3,
-        "strict_top_count": 2,
-        "selection_order": "highest_level_under_max",
-        "notes": "2 tho xay uu tien 2 Cannon cao nhat len Level 21 + tho xay thu 6 con lai nang them 1 Cannon tiep theo (tong 3 Cannon + 3 Archer Tower)"
-      }
-    ],
+    "max_scrolls_to_search": 12,
     "fallback_targets": [
       "Grand Warden",
       "Barbarian King",
@@ -29,27 +11,37 @@
       "Minion Prince",
       "Dragon Duke"
     ],
-    "max_scrolls_to_search": 12
+    "selection_strategy": "highest_level_first",
+    "focus_mode": "focus_until_max",
+    "priority_targets": [
+      {
+        "max_level": 17,
+        "name": "Wizard Tower",
+        "target_count": 6,
+        "selection_order": "highest_level_under_max",
+        "notes": "Tat ca tho xay chi nang Thap Phap Su (Wizard Tower) len max, uu tien thap co level cao nhat truoc"
+      }
+    ]
   },
   "research_priority": {
     "allow_goblin_researcher": false,
     "target_slots": 1,
-    "notes": "AI doc full_3_lab.png va full_3b_lab_scrolled.png de chon muc nghien cuu phu hop cho Lab chinh"
+    "notes": "Nghien cuu binh linh/phep trong Lab binh thuong (doc full_3_lab.png & full_3b_lab_scrolled.png)"
   },
   "pet_priority": {
     "target_slots": 1,
-    "notes": "Luon duy tri 1 thu cung nang cap trong Pet House (doc full_4_pets.png)"
+    "notes": "Nghien cuu thu cung trong Pet House binh thuong (doc full_4_pets.png)"
   },
   "wakeup_policy": {
-    "normal_buffer_minutes": 3,
     "boosted_buffer_seconds": 45,
-    "notes": "Khi dang co Builder Potion x10 (4h) hoac Research Potion x24 (2h), giam buffer dem nguoc xuong ~30-60s de khong de tho xay/Lab cho lau"
+    "normal_buffer_minutes": 3,
+    "notes": "Hen thuc day khi slot som nhat (Lab / Pet / Builder) hoan thanh +3 phut buffer"
   },
   "resource_stop_thresholds": {
     "gold": 24000000,
     "elixir": 24000000,
-    "dark_elixir": 300000,
-    "wall_return_to_farm": 0,
-    "notes": "Nguong dung cay giu kho phuc vu nang cap: Vang >= 24M, Dau tim >= 24M, Dau den >= 300k"
+    "notes": "Cay tai nguyen den khi day kho: Vang >= 24M, Dau tim >= 24M, Dau den >= 320k",
+    "dark_elixir": 320000,
+    "wall_return_to_farm": 0
   }
 }

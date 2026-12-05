@@ -9,6 +9,7 @@ venv/
 # Runtime logs, screenshots & alerts (chi giu lai danh sach tuong Level 18 da nang)
 runtime/*
 !runtime/known_level18_walls.json
+_tmp_scan/
 *.png
 *.jpg
 *.jpeg

@@ -94,8 +94,12 @@ def test_dynamic_priority_config_and_thresholds():
     bf = cfg["builder_focus"]
     assert bf["target_builders"] == 6
     names = [(t["name"], t["max_level"]) for t in bf["priority_targets"]]
-    assert names[0] == ("Archer Tower", 21)
-    assert names[1] == ("Cannon", 21)
+    assert len(names) >= 1
+    for target_name, max_lv in names:
+        assert isinstance(target_name, str) and target_name.strip()
+        assert isinstance(max_lv, int) and max_lv > 0
+    th = cfg["resource_stop_thresholds"]
+    assert th["gold"] > 0 and th["elixir"] > 0 and th["dark_elixir"] > 0
 
     parsed = umt.parse_priority_spec("Cannon:21, X-Bow:11")
     assert parsed == [{"name": "Cannon", "max_level": 21}, {"name": "X-Bow", "max_level": 11}]
@@ -219,7 +223,14 @@ def test_calibrated_coords_and_triple_modal_helpers(monkeypatch):
     assert umt.COORDS_PET["pet_assigned_1"] == (1900, 180)
     assert umt.COORDS_PET["pet_assigned_2"] == (1900, 280)
     assert umt.COORDS_NAV["bb_boat_dock"] == (1770, 465)
+    assert umt.COORDS_NAV["bb_boat_dock_bubble"] == (1955, 470)
     assert umt.COORDS_NAV["return_home_button"] == (118, 910)
+    assert umt.COORDS_MAGIC_ITEMS["town_hall_bar_inventory"] == (1110, 775)
+    assert umt.COORDS_MAGIC_ITEMS["item_detail_use"] == (1465, 810)
+    assert umt.COORDS_MAGIC_ITEMS["speed_up_confirm_blue"] == (1110, 625)
+    mi_cfg = umt.load_magic_items_coords()
+    assert mi_cfg["screen_resolution"] == "2220x1080"
+    assert len(mi_cfg["magic_items_modal"]["grid_cols_x"]) == 7
 
     # Tạo ảnh danh sách giả lập 2220x1080 với mẫu duy nhất không trùng lặp để kiểm tra triple-match
     rng = np.random.default_rng(42)

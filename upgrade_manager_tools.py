@@ -110,12 +110,53 @@ COORDS_PET = {
 }
 
 # Tọa độ điều hướng & khôi phục màn hình đã kiểm chứng thực tế trên BlueStacks 5 (2220x1080)
+MAGIC_ITEMS_COORDS_PATH = os.path.join(BASE_DIR, "config", "magic_items_coords.json")
+
 COORDS_NAV = {
     "return_home_button": (118, 910),       # Nút 'Return Home' ở góc dưới trái sau replay trận thủ
     "bb_deselect_grass": (300, 550),        # Bấm vùng cỏ trống ở Làng Thợ bỏ chọn Builder Hall trước khi kéo map
-    "bb_boat_dock": (1770, 465),             # Thuyền ở bờ biển Đông-Bắc Làng Thợ (sau 2 nhịp kéo về góc NE)
+    "bb_boat_dock": (1770, 465),            # Thuyền ở bờ biển Đông-Bắc Làng Thợ (sau 2 nhịp kéo về góc NE)
+    "bb_boat_dock_bubble": (1955, 470),     # Bong bóng thuyền Làng Thợ Stage 2 quay về Làng chính
     "bs5_launcher_coc_icon": (352, 290),    # Icon Clash of Clans trên màn hình chính BlueStacks launcher
 }
+
+# Tọa độ Kho đồ (Magic Items) đã xác minh thực tế trên BlueStacks 5 (2220x1080)
+COORDS_MAGIC_ITEMS = {
+    "town_hall_map_after_zoom_out": (595, 395),
+    "town_hall_bar_inventory": (1110, 775),
+    "home_bottom_right_backpack": (1910, 945),
+    "modal_close_x": (2070, 78),
+    "grid_cols_x": (320, 580, 845, 1110, 1375, 1635, 1895),
+    "grid_rows_y": (385, 645),
+    "research_potion_when_stocked": (1110, 385),
+    "item_detail_sell": (755, 810),
+    "item_detail_use": (1465, 810),
+    "speed_up_confirm_blue": (1110, 625),
+}
+
+
+def load_magic_items_coords(config_path=None):
+    """Đọc file config/magic_items_coords.json nếu có, fallback về COORDS_MAGIC_ITEMS."""
+    path = config_path or MAGIC_ITEMS_COORDS_PATH
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {
+        "screen_resolution": "2220x1080",
+        "open_inventory_from_home": {
+            "town_hall_map_after_zoom_out": list(COORDS_MAGIC_ITEMS["town_hall_map_after_zoom_out"]),
+            "town_hall_bar_inventory_btn": list(COORDS_MAGIC_ITEMS["town_hall_bar_inventory"]),
+            "home_bottom_right_backpack_btn": list(COORDS_MAGIC_ITEMS["home_bottom_right_backpack"]),
+        },
+        "magic_items_modal": {
+            "close_x": list(COORDS_MAGIC_ITEMS["modal_close_x"]),
+            "grid_cols_x": list(COORDS_MAGIC_ITEMS["grid_cols_x"]),
+            "grid_rows_y": list(COORDS_MAGIC_ITEMS["grid_rows_y"]),
+            "item_detail_sell_btn": list(COORDS_MAGIC_ITEMS["item_detail_sell"]),
+            "item_detail_use_btn": list(COORDS_MAGIC_ITEMS["item_detail_use"]),
+            "speed_up_confirm_blue_btn": list(COORDS_MAGIC_ITEMS["speed_up_confirm_blue"]),
+        },
+    }
 
 # Khung vùng nhìn (x1, y1, x2, y2) của các ảnh trạng thái & khung popup xác nhận nâng cấp
 VISION_BOXES = {
@@ -625,7 +666,7 @@ def compute_safe_wakeup(durations, buffer_minutes=3, save_path=None):
 
 def return_from_builder_base_to_home(img=None):
     """Bấm thuyền ở Làng Thợ (bờ Đông Bắc sau khi bỏ chọn Builder Hall & kéo về góc NE) để quay về Làng chính."""
-    boat_candidates = [COORDS_NAV["bb_boat_dock"], (1790, 385), (1740, 490), (1665, 165)]
+    boat_candidates = [COORDS_NAV["bb_boat_dock_bubble"], COORDS_NAV["bb_boat_dock"], (1790, 385), (1740, 490), (1665, 165)]
     for attempt in range(2):
         cet.close_all_modals()
         _tap_pt(COORDS_NAV["bb_deselect_grass"], sleep_sec=0.4, label="Bỏ chọn công trình Làng Thợ")
@@ -869,8 +910,13 @@ def format_coord_summary():
         "[6] Điều hướng & Khôi phục Làng:",
         f"  - Return Home (Visit)  : {COORDS_NAV['return_home_button']}",
         f"  - Bỏ chọn Làng Thợ     : {COORDS_NAV['bb_deselect_grass']}",
+        f"  - Bong bóng thuyền BB  : {COORDS_NAV['bb_boat_dock_bubble']}",
         f"  - Bến thuyền Làng Thợ  : {COORDS_NAV['bb_boat_dock']}",
         f"  - Icon CoC BS5         : {COORDS_NAV['bs5_launcher_coc_icon']}",
+        "[6b] Kho đồ (Magic Items - 2220x1080):",
+        f"  - Town Hall / Inventory: TH={COORDS_MAGIC_ITEMS['town_hall_map_after_zoom_out']} -> Inv={COORDS_MAGIC_ITEMS['town_hall_bar_inventory']} (Balo={COORDS_MAGIC_ITEMS['home_bottom_right_backpack']})",
+        f"  - Lưới Magic Items     : cols={list(COORDS_MAGIC_ITEMS['grid_cols_x'])}, rows={list(COORDS_MAGIC_ITEMS['grid_rows_y'])}",
+        f"  - Use / Confirm / X    : Use={COORDS_MAGIC_ITEMS['item_detail_use']} | Confirm={COORDS_MAGIC_ITEMS['speed_up_confirm_blue']} | X={COORDS_MAGIC_ITEMS['modal_close_x']}",
         "[7] Khung cắt AI Vision (x1, y1, x2, y2):",
         f"  - Ảnh 1 (Thợ xây X/6)  : {VISION_BOXES['img1_builder_count']}",
         f"  - Tài nguyên (dạt trái): {VISION_BOXES['shifted_resources']}",

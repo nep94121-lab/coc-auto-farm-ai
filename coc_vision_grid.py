@@ -311,17 +311,16 @@ def is_inactivity_reload_dialog(img):
         return False
     if abs(float(bg_mean[0]) - float(bg_mean[2])) > 18.0:
         return False
-    # Nút chữ 'RELOAD GAME' màu xanh ngọc ở (650..840, 595..645)
-    btn = img[595:645, 650:840]
+    # Nút chữ 'RELOAD GAME' màu xanh ngọc ở (650..900, 595..645)
+    btn = img[595:645, 650:900]
     teal_px = int(
         np.sum(
             (btn[:, :, 1] > 100)
             & (btn[:, :, 0] > 95)
-            & (btn[:, :, 2] < 95)
-            & ((btn[:, :, 1].astype(np.int16) - btn[:, :, 2].astype(np.int16)) > 25)
+            & ((btn[:, :, 1].astype(np.int16) - btn[:, :, 2].astype(np.int16)) > 18)
         )
     )
-    return teal_px >= 60
+    return teal_px >= 150
 
 
 def is_reload_game_dialog(img):

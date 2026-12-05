@@ -13,33 +13,23 @@ import coc_vision_grid as cvg
 import phan2_tha_quan_ve_lang as p2
 
 def enter_first_match():
-    """Từ Làng chính thu nhỏ camera trước, rồi bấm chuỗi 5 bước để vào mây tìm trận."""
+    """Từ Làng chính thu nhỏ camera trước, rồi bấm chuỗi 3 bước để vào mây tìm trận (đã bỏ nhận bánh Clan Castle)."""
     cet.log("[PHẦN 1] Thu nhỏ camera Làng chính trước khi vào Battle...")
     cet.zoom_out_pinch(repeats=1, sleep_sec=0.25)
     cet.log("[PHẦN 1] Bắt đầu vào tìm trận từ Làng chính...")
-    
+
     # 1. Bấm nút Battle ở Làng
     cet.log("[PHẦN 1 - Thao tác 1] Bấm nút Battle (184, 934)...")
     cet.tap(184, 934, sleep_sec=0.08)
 
-    # 2. Bấm vào giao diện quân
+    # 2. Bấm Find a Match / mở giao diện quân
     time.sleep(2.93)
     cet.log("[PHẦN 1 - Thao tác 2] Bấm mở giao diện quân (334, 793)...")
     cet.tap(334, 793, sleep_sec=0.08)
 
-    # 3. Bấm nhận bánh Clan Castle
-    time.sleep(1.92)
-    cet.log("[PHẦN 1 - Thao tác 3] Bấm nhận bánh Clan Castle (1738, 848)...")
-    cet.tap(1738, 848, sleep_sec=0.08)
-
-    # 4. Xác nhận nhận bánh
-    time.sleep(1.91)
-    cet.log("[PHẦN 1 - Thao tác 4] Bấm xác nhận bánh (1306, 749)...")
-    cet.tap(1306, 749, sleep_sec=0.08)
-
-    # 5. Bấm nút Attack!
+    # 3. Bấm nút Attack! (bỏ thao tác nhận & xác nhận bánh Clan Castle theo yêu cầu)
     time.sleep(2.59)
-    cet.log("[PHẦN 1 - Thao tác 5] Bấm nút Attack! màu xanh (1828, 990)...")
+    cet.log("[PHẦN 1 - Thao tác 3] Bấm nút Attack! màu xanh (1828, 990)...")
     cet.tap(1828, 990, sleep_sec=0.08)
     return True
 

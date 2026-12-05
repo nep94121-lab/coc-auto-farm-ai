@@ -1,0 +1,80 @@
+{
+  "screen_resolution": "2220x1080",
+  "verified_at": "2026-12-05 13:18",
+  "open_inventory_from_home": {
+    "town_hall_map_after_zoom_out": [
+      595,
+      395
+    ],
+    "town_hall_bar_inventory_btn": [
+      1110,
+      775
+    ],
+    "home_bottom_right_backpack_btn": [
+      1910,
+      945
+    ]
+  },
+  "magic_items_modal": {
+    "close_x": [
+      2070,
+      78
+    ],
+    "grid_cols_x": [
+      320,
+      580,
+      845,
+      1110,
+      1375,
+      1635,
+      1895
+    ],
+    "grid_rows_y": [
+      385,
+      645
+    ],
+    "observed_2026_12_05_row1": {
+      "Power_Potion": [
+        320,
+        385
+      ],
+      "Resource_Potion": [
+        580,
+        385
+      ],
+      "Hero_Potion": [
+        845,
+        385
+      ],
+      "Research_Potion_24x_when_stocked_4_of_5": [
+        1110,
+        385
+      ],
+      "Super_Potion": [
+        1375,
+        385
+      ],
+      "Book_of_Fighting": [
+        1635,
+        385
+      ],
+      "Rune_of_Elixir": [
+        1895,
+        385
+      ]
+    },
+    "note": "CoC sorts stocked items (>0) left-to-right before 0/5 items; e.g. when Research Potion hit 0/5 while boosting, it shifted to Row 2 Col 3 [845, 645].",
+    "item_detail_sell_btn": [
+      755,
+      810
+    ],
+    "item_detail_use_btn": [
+      1465,
+      810
+    ],
+    "speed_up_confirm_blue_btn": [
+      1110,
+      625
+    ]
+  }
+}
