@@ -181,10 +181,12 @@ def _read_home_bar_number(crop):
     kwargs = dict(min_h=18, max_h=27, min_w=5, max_w=26, min_area=65, max_y_jitter=4, max_x_gap=22)
     best_res = 0
     for thresh in (210, 185, 150):
-        mask = ((r > thresh) & (g > thresh) & (b > thresh)).astype(np.uint8) * 255
-        res = _extract_digits_from_mask(mask, **kwargs)
-        if res > best_res:
-            best_res = res
+        # Ở ngưỡng thấp 150 chỉ dùng neutral white (max-min < 28) để không bắt nhầm viền hồng/tím của thanh Dầu
+        if thresh >= 185:
+            mask = ((r > thresh) & (g > thresh) & (b > thresh)).astype(np.uint8) * 255
+            res = _extract_digits_from_mask(mask, **kwargs)
+            if res > best_res:
+                best_res = res
         mask_neu = ((gray > thresh) & ((max_c - min_c) < 28)).astype(np.uint8) * 255
         res_neu = _extract_digits_from_mask(mask_neu, **kwargs)
         if res_neu > best_res:

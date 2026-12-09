@@ -4,6 +4,7 @@ Tất cả tọa độ bấm do Sếp hiệu chuẩn trực tiếp; khung ảnh 
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -22,6 +23,8 @@ DEFAULT_PRIORITY_CONFIG_PATH = os.environ.get(
     "COC_PRIORITY_CONFIG",
     os.path.join(BASE_DIR, "config", "upgrade_priority.json"),
 )
+DEFAULT_SCHEDULE_STATE_PATH = os.environ.get("COC_SCHEDULE_STATE", os.path.join(cet.RUNTIME_DIR, "upgrade_schedule_state.json"))
+DEFAULT_FARM_AVG_RATES = {"gold": 29000000, "elixir": 29000000, "dark_elixir": 150000}
 DEFAULT_PRIORITY_CONFIG = {
     "builder_focus": {
         "target_builders": 6,
@@ -49,6 +52,8 @@ DEFAULT_PRIORITY_CONFIG = {
         "dark_elixir": 300000,
         "wall_return_to_farm": 3000000,
     },
+    "farm_avg_rates_per_hour": {"gold": 29000000, "elixir": 29000000, "dark_elixir": 150000},
+    "insufficient_resource_policy": {"buffer_minutes": 3, "pause_wall_when_waiting_priority": True},
 }
 
 
@@ -236,9 +241,11 @@ def load_upgrade_priority_config(config_path=None):
         with open(path, "r", encoding="utf-8") as f:
             loaded = json.load(f)
         if isinstance(loaded, dict):
-            for section in ("builder_focus", "research_priority", "resource_stop_thresholds"):
-                if isinstance(loaded.get(section), dict):
-                    cfg[section].update(loaded[section])
+            for k, v in loaded.items():
+                if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                    cfg[k].update(v)
+                else:
+                    cfg[k] = v
     return cfg
 
 
@@ -663,6 +670,106 @@ def compute_safe_wakeup(durations, buffer_minutes=3, save_path=None):
     _save_json_atomic(target_path, plan)
     return plan
 
+def load_schedule_state(path=None):
+    target = path or DEFAULT_SCHEDULE_STATE_PATH
+    cfg = load_upgrade_priority_config()
+    bf = cfg.get("builder_focus", {})
+    default_state = {
+        "version": 1, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "reserve_idle_builders": int(bf.get("reserve_idle_builders", 1)),
+        "target_wizard_towers": int((bf.get("priority_targets") or [{}])[0].get("target_count", 4)),
+        "pause_wall_drain": False, "pause_wall_reason": "",
+        "farm_avg_rates_per_hour": dict(cfg.get("farm_avg_rates_per_hour", DEFAULT_FARM_AVG_RATES)),
+        "active_slots": {"builders": [], "lab": None, "pet_house": None},
+        "scheduled_wakeup": None, "pending_resource_wait": None,
+    }
+    if not os.path.exists(target): return default_state
+    try:
+        with open(target, "r", encoding="utf-8") as f: loaded = json.load(f)
+        if isinstance(loaded, dict): default_state.update(loaded)
+    except Exception: pass
+    return default_state
+
+def save_schedule_state(state, path=None):
+    target = path or DEFAULT_SCHEDULE_STATE_PATH
+    state["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    _save_json_atomic(target, state)
+    return target
+
+def set_wall_drain_paused(paused, reason="", schedule_path=None):
+    state = load_schedule_state(path=schedule_path)
+    state["pause_wall_drain"] = bool(paused)
+    state["pause_wall_reason"] = str(reason or "") if paused else ""
+    return {"ok": True, "pause_wall_drain": state["pause_wall_drain"], "reason": state["pause_wall_reason"], "path": save_schedule_state(state, path=schedule_path)}
+
+def compute_resource_wait_plan(required, current, resource_type="gold", rate_per_hour=None, buffer_minutes=None, target_name="", slot_type="", save_state=True, pause_wall=True, schedule_path=None):
+    cfg = load_upgrade_priority_config()
+    rates = cfg.get("farm_avg_rates_per_hour", DEFAULT_FARM_AVG_RATES)
+    rtype = str(resource_type or "gold").strip().lower()
+    if rate_per_hour is None: rate_per_hour = float(rates.get(rtype, DEFAULT_FARM_AVG_RATES.get(rtype, 29000000)))
+    if buffer_minutes is None: buffer_minutes = int(cfg.get("insufficient_resource_policy", {}).get("buffer_minutes", 3))
+    req_i, cur_i = max(0, int(required)), max(0, int(current))
+    missing = max(0, req_i - cur_i)
+    ready_now = missing == 0
+    if ready_now or rate_per_hour <= 0: wait_resource_sec = buffer_sec = wait_total_sec = 0
+    else:
+        wait_resource_sec = int(math.ceil(missing * 3600.0 / float(rate_per_hour)))
+        buffer_sec = max(0, int(buffer_minutes * 60))
+        wait_total_sec = wait_resource_sec + buffer_sec
+    now = datetime.now()
+    wakeup_dt = now + timedelta(seconds=wait_total_sec)
+    plan = {
+        "ok": True, "ready_now": ready_now, "resource_type": rtype,
+        "target_name": str(target_name or ""), "slot_type": str(slot_type or ""),
+        "required": req_i, "current": cur_i, "missing": missing,
+        "rate_per_hour": int(rate_per_hour), "wait_resource_sec": wait_resource_sec,
+        "buffer_sec": buffer_sec, "wait_total_sec": wait_total_sec,
+        "wait_human": f"{wait_total_sec // 3600}h {(wait_total_sec % 3600) // 60}m {wait_total_sec % 60}s",
+        "computed_at": now.strftime("%Y-%m-%d %H:%M:%S"), "wakeup_at": wakeup_dt.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    if save_state:
+        state = load_schedule_state(path=schedule_path)
+        if ready_now:
+            state["pending_resource_wait"] = None
+            if pause_wall: state["pause_wall_drain"] = False; state["pause_wall_reason"] = ""
+        else:
+            state["pending_resource_wait"] = plan
+            if pause_wall: state["pause_wall_drain"] = True; state["pause_wall_reason"] = f"waiting_{rtype}_for_{target_name or slot_type or 'priority_upgrade'}"
+        save_schedule_state(state, path=schedule_path)
+    return plan
+
+def check_due_upgrade_slots(schedule_path=None, now=None):
+    state = load_schedule_state(path=schedule_path)
+    now_dt = now or datetime.now()
+    due_slots = []
+    def _is_due(eta_str):
+        if not eta_str: return True
+        try: return datetime.strptime(str(eta_str), "%Y-%m-%d %H:%M:%S") <= now_dt
+        except Exception: return False
+    slots = state.get("active_slots") or {}
+    lab = slots.get("lab")
+    if not lab or _is_due(lab.get("eta_at")): due_slots.append({"slot_type": "lab", "detail": lab})
+    pet = slots.get("pet_house")
+    if not pet or _is_due(pet.get("eta_at")): due_slots.append({"slot_type": "pet_house", "detail": pet})
+    builders = list(slots.get("builders") or [])
+    for b in builders:
+        if _is_due(b.get("eta_at")): due_slots.append({"slot_type": "builder", "detail": b})
+    target_wt = int(state.get("target_wizard_towers", 4))
+    active_wt = sum(1 for b in builders if "wizard tower" in str(b.get("target", "")).lower() and not _is_due(b.get("eta_at")))
+    reserve_idle = int(state.get("reserve_idle_builders", 1))
+    active_b = sum(1 for b in builders if not _is_due(b.get("eta_at")))
+    can_add_wt = active_wt < target_wt and active_b < (6 - reserve_idle)
+    pending = state.get("pending_resource_wait")
+    pending_ready = bool(pending and _is_due(pending.get("wakeup_at")))
+    return {
+        "ok": True, "checked_at": now_dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "reserve_idle_builders": reserve_idle, "pause_wall_drain": bool(state.get("pause_wall_drain", False)),
+        "active_wizard_towers": active_wt, "target_wizard_towers": target_wt,
+        "can_add_more_wizard_tower": can_add_wt, "due_slots": due_slots,
+        "pending_resource_wait": pending, "pending_resource_wait_ready": pending_ready,
+        "needs_action": bool(due_slots or can_add_wt or pending_ready),
+    }
+
 
 def return_from_builder_base_to_home(img=None):
     """Bấm thuyền ở Làng Thợ (bờ Đông Bắc sau khi bỏ chọn Builder Hall & kéo về góc NE) để quay về Làng chính."""
@@ -691,15 +798,15 @@ def ensure_emulator_running_and_adb(wait_sec=40):
         return True
     import subprocess
     try:
-        tl = subprocess.run(["tasklist", "/fi", "imagename eq HD-Player.exe"], capture_output=True, text=True, timeout=8)
+        tl = subprocess.run(["tasklist", "/fi", "imagename eq HD-Player.exe"], capture_output=True, text=True, timeout=8, **cet._no_window_kwargs())
         if "HD-Player.exe" not in (tl.stdout or ""):
             cet.log("[EMU-GUARD] Phát hiện HD-Player.exe không chạy -> Tự bật BS5Launch...")
-            subprocess.run(["schtasks", "/run", "/tn", "BS5Launch"], capture_output=True, text=True, timeout=10)
+            subprocess.run(["schtasks", "/run", "/tn", "BS5Launch"], capture_output=True, text=True, timeout=10, **cet._no_window_kwargs())
             deadline = time.time() + wait_sec
             while time.time() < deadline:
                 time.sleep(3.0)
-                subprocess.run([cet.ADB, "connect", "127.0.0.1:5555"], capture_output=True, text=True, timeout=6)
-                chk = subprocess.run([cet.ADB, "devices"], capture_output=True, text=True, timeout=6)
+                subprocess.run([cet.ADB, "connect", "127.0.0.1:5555"], capture_output=True, text=True, timeout=6, **cet._no_window_kwargs())
+                chk = subprocess.run([cet.ADB, "devices"], capture_output=True, text=True, timeout=6, **cet._no_window_kwargs())
                 if "127.0.0.1:5555\tdevice" in (chk.stdout or ""):
                     cet.log("[EMU-GUARD] BlueStacks Pie64 và ADB đã kết nối lại.")
                     return True
@@ -961,6 +1068,14 @@ if __name__ == "__main__":
     parser.add_argument("--scroll-list", nargs="?", const=1, type=int, help="Lướt xuống danh sách nâng cấp (Build/Lab) N nhịp")
     parser.add_argument("--test-wakeup", nargs="+", help="Tính thời gian hẹn kiểm tra +3 phút (vd: '2:35' '8H 51M')")
     parser.add_argument("--restart-home", action="store_true", help="Tắt và mở lại Clash of Clans về Làng chính")
+    parser.add_argument("--wait-resource", nargs=2, type=int, metavar=("REQUIRED", "CURRENT"), help="Tinh ETA cho gom tai nguyen thieu (+3p)")
+    parser.add_argument("--resource-type", choices=("gold", "elixir", "dark_elixir"), default="gold", help="Loai tai nguyen")
+    parser.add_argument("--target-name", type=str, default="", help="Ten muc tieu uu tien")
+    parser.add_argument("--slot-type", type=str, default="", help="Loai slot uu tien")
+    parser.add_argument("--no-pause-wall", action="store_true", help="Khong bat pause_wall_drain")
+    parser.add_argument("--set-wall-pause", choices=("on", "off"), help="Bat/tat tam hoan xa tuong")
+    parser.add_argument("--pause-reason", type=str, default="", help="Ly do tam hoan xa tuong")
+    parser.add_argument("--check-schedule", action="store_true", help="Kiem tra lich nang cap")
     args = parser.parse_args()
 
     if args.show_priority or args.set_priority or args.set_builders is not None or args.set_thresholds is not None:
@@ -1043,5 +1158,12 @@ if __name__ == "__main__":
     elif args.restart_home:
         res = restart_game_to_home(reason="manual_cli_reset")
         print(json.dumps(res, ensure_ascii=False, indent=2))
+    elif args.wait_resource is not None:
+        req_amt, cur_amt = args.wait_resource
+        print(json.dumps(compute_resource_wait_plan(req_amt, cur_amt, resource_type=args.resource_type, target_name=args.target_name, slot_type=args.slot_type, pause_wall=not args.no_pause_wall), ensure_ascii=False, indent=2))
+    elif args.set_wall_pause is not None:
+        print(json.dumps(set_wall_drain_paused(args.set_wall_pause == "on", reason=args.pause_reason), ensure_ascii=False, indent=2))
+    elif args.check_schedule:
+        print(json.dumps(check_due_upgrade_slots(), ensure_ascii=False, indent=2))
     else:
         print(format_coord_summary())

@@ -85,15 +85,15 @@ BATTLE_COMBO_STEPS = [
     (1.236, 680, 113, 0.100),    # #26
     (0.777, 1283, 962, 0.059),   # #27
     (1.077, 1787, 247, 0.117),   # #28
-    (0.618, 1424, 973, 0.083),   # #29
-    (0.969, 1804, 735, 0.100),   # #30
-    (5.495, 344, 970, 0.110),    # #31
-    (1.888, 1926, 586, 0.045),   # #32
-    (0.025, 1929, 574, 0.101),   # #33
-    (0.927, 1718, 994, 0.108),   # #34
-    (0.935, 1469, 484, 0.093),   # #35
-    (5.345, 952, 955, 0.074),    # #36
-    (2.337, 1436, 968, 0.078),   # #37
+    (0.800, 344, 970, 0.080),    # #29 Chon lai o quan 1 (Electro Yeti) xa not quan con sot truoc khi nem Nhan ban
+    (0.600, 1810, 610, 0.080),   # #30 Tha not quan sot canh phai-duoi theo Warden
+    (0.600, 1790, 360, 0.080),   # #31 Tha not quan sot canh phai-tren theo King & Dragon Duke
+    (1.500, 1424, 973, 0.083),   # #32 Chon o Phep Nhan Ban (Slot 8, x3 binh)
+    (1.200, 1460, 550, 0.090),   # #33 Binh Nhan Ban #1: mep phai trong thanh theo cum Warden + Yeti
+    (1.800, 1270, 470, 0.090),   # #34 Binh Nhan Ban #2: trung tam loi nha chinh (cum quan chu luc)
+    (1.800, 1180, 360, 0.090),   # #35 Binh Nhan Ban #3: loi tren noi King + Dragon Duke hoi quan
+    (2.000, 812, 965, 0.075),    # #36 Bat ky nang Dai Quan Giao (Grand Warden Slot 4) bao ve quan nhan ban
+    (1.200, 952, 955, 0.075),    # #37 Bat ky nang Vua Man Di (Barbarian King Slot 5)
 ]
 
 

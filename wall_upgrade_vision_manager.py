@@ -1,6 +1,6 @@
 # ==============================================================================
-# HỆ THỐNG NÂNG CẤP TƯỜNG TỰ ĐỘNG - AI COMPUTER VISION (MAX LEVEL 17)
-# Đọc trực tiếp cụm tường xanh xám Level 16, tự bỏ qua Level >= 17, không đụng Gem
+# HỆ THỐNG NÂNG CẤP TƯỜNG TỰ ĐỘNG - AI COMPUTER VISION (MAX LEVEL 19)
+# Tự động nâng tường lên tối đa Level 19 (TH18), tự bỏ qua Level >= 19, không đụng Gem
 # ==============================================================================
 import os
 import sys
@@ -19,12 +19,12 @@ import coc_vision_grid as cvg
 # ------------------------------------------------------------------------------
 BTN_UPGRADE_MORE = (1052, 842)          # Nút "Upgrade More" (hình trụ tường +)
 BTN_ADD_10 = (798, 844)                # Nút "+10 Add Wall"
-BTN_ADD_1 = (1005, 844)                # Nút "+1 Add Wall"
-BTN_DOUBLE_HAMMER_GOLD = (1214, 844)   # Nút 2 Búa Vàng sau khi bấm Upgrade More
-BTN_DOUBLE_HAMMER_ELIXIR = (1423, 844) # Nút 2 Búa Dầu sau khi bấm Upgrade More
+BTN_ADD_1 = (978, 820)                # Nút "+1 Add Wall"
+BTN_DOUBLE_HAMMER_GOLD = (1168, 820)   # Nút 2 Búa Vàng sau khi bấm Upgrade More
+BTN_DOUBLE_HAMMER_ELIXIR = (1358, 820) # Nút 2 Búa Dầu sau khi bấm Upgrade More
 BTN_SINGLE_HAMMER_GOLD = (1205, 800)   # Nút 1 Búa Vàng khi chưa bấm Upgrade More
 BTN_SINGLE_HAMMER_ELIXIR = (1375, 800) # Nút 1 Búa Dầu khi chưa bấm Upgrade More
-BTN_CONFIRM_OKAY = (1319, 698)         # Nút "Okay" màu xanh lá trong popup xác nhận nâng hàng tường
+BTN_CONFIRM_OKAY = (1325, 640)         # Nút "Okay" màu xanh lá trong popup xác nhận nâng hàng tường
 BTN_SINGLE_CONFIRM = (1491, 944)       # Nút "Confirm" màu xanh lá trong popup nâng 1 viên tường
 POINT_SAFE_DESELECT = (2150, 750)      # Vùng mép ngoài viền biển cỏ an toàn (không có bẫy/công trình)
 
@@ -44,9 +44,9 @@ DELTA_COL_Y = -14.20
 GRID_NUM_ROWS = 19
 GRID_NUM_COLS = 16
 
-MAX_WALL_LEVEL = 18
+MAX_WALL_LEVEL = 19
 WALL_STOP_THRESHOLD_DEFAULT = 0
-KNOWN_L18_FILE = os.path.join(cet.RUNTIME_DIR, "known_level18_walls_v2.json")
+KNOWN_L18_FILE = os.path.join(cet.RUNTIME_DIR, "known_level19_walls.json")
 
 INITIAL_VERIFIED_L18 = []
 
@@ -179,6 +179,14 @@ def ai_read_wall_level(img_or_crop):
     if not comps:
         return 0
 
+    # Lọc các thành phần nằm cùng hàng ngang tiêu đề (loại nhiễu cây/nền ở sát mép trên y<20)
+    if len(comps) >= 3:
+        ys_mid = sorted(c[1] + c[3] * 0.5 for c in comps)
+        med_y = ys_mid[len(ys_mid) // 2]
+        row_comps = [c for c in comps if abs((c[1] + c[3] * 0.5) - med_y) <= 14]
+        if len(row_comps) >= 6:
+            comps = row_comps
+
     comps.sort(key=lambda c: c[0])
     clusters = [[comps[0]]]
     for c in comps[1:]:
@@ -216,10 +224,15 @@ def ai_read_wall_level(img_or_crop):
 
 
 def is_valid_wall_menu(full_img):
-    """Chỉ xác nhận hợp lệ khi có thanh 5 nút Tường chuẩn."""
+    """Xác nhận đúng menu Tường: thanh 5/6 nút chuẩn VÀ có nút Nhẫn Tường màu xanh dương đặc trưng."""
     if full_img is None:
         return False
-    return cvg.is_five_button_wall_bar(full_img)
+    if not cvg.is_five_button_wall_bar(full_img):
+        return False
+    ring_band = full_img[725:880, 1350:1645]
+    b, _, r = ring_band[:, :, 0], ring_band[:, :, 1], ring_band[:, :, 2]
+    blue_px = int(np.sum((b > 170) & (r < 75)))
+    return blue_px >= 4000
 
 
 def ai_read_hammer_cost(full_img):
@@ -346,7 +359,7 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
         return "ERROR_NO_SCREEN"
 
     known_l18 = load_known_l18_coords()
-    visual_pts = find_l17_white_wall_candidates(img_home, max_points=45)
+    visual_pts = [] if MAX_WALL_LEVEL >= 19 else find_l17_white_wall_candidates(img_home, max_points=45)
     if start_coord is not None:
         grid_pts = generate_wall_grid_candidates(origin=start_coord)
     else:
@@ -359,6 +372,7 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
         f"dự phòng thêm {len(grid_filtered)} điểm lưới (đã loại {len(known_l18)} Lv18)."
     )
 
+    no_menu_streak = 0
     for idx, (wx, wy) in enumerate(candidates, 1):
         cet.log(f"[WALL-UPGRADE] Quét tường #{idx}/{len(candidates)} tại ({wx}, {wy})...")
         tap((wx, wy), delay=0.8)
@@ -366,11 +380,26 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
         if full is None:
             continue
 
-        if not is_valid_wall_menu(full):
-            cet.log(f"[WALL-UPGRADE] ({wx}, {wy}) chưa hiện menu Tường -> Bấm thẳng viên tiếp theo...")
-            continue
-
         wall_lvl = ai_read_wall_level(full)
+        if not is_valid_wall_menu(full):
+            if wall_lvl >= MAX_WALL_LEVEL and cvg.is_five_button_wall_bar(full):
+                cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) đã max Level {wall_lvl} -> Lưu vào danh sách bỏ qua...")
+                known_l18.add((wx, wy))
+                save_known_l18_coords(known_l18)
+                no_menu_streak = 0
+                continue
+            no_menu_streak += 1
+            cet.log(f"[WALL-UPGRADE] ({wx}, {wy}) chưa hiện menu Tường (streak={no_menu_streak}) -> Bấm thẳng viên tiếp theo...")
+            if no_menu_streak >= 25:
+                cet.log("[WALL-UPGRADE] 25 điểm liên tiếp không mở được menu Tường (kẹt overlay/lệch góc) -> Khởi động lại CoC dọn màn hình...")
+                cet.adb_shell("am force-stop com.supercell.clashofclans")
+                time.sleep(1.0)
+                cet.launch_clash_of_clans()
+                ensure_clean_home_view()
+                cet.zoom_out_pinch(1, sleep_sec=0.3)
+                return "RECOVERY_RELAUNCHED"
+            continue
+        no_menu_streak = 0
         if wall_lvl > 0:
             cet.log(f"[WALL-UPGRADE] Đọc thấy: Wall Level {wall_lvl}")
             if wall_lvl >= MAX_WALL_LEVEL:
@@ -381,13 +410,17 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
 
         wall_cost = ai_read_hammer_cost(full)
         if wall_cost <= 0:
-            cost_map = {13: 1_000_000, 14: 1_500_000, 15: 2_000_000, 16: 6_000_000, 17: 6_000_000}
-            wall_cost = cost_map.get(wall_lvl, 6_000_000)
+            if wall_lvl >= 13:
+                cost_map = {13: 1_000_000, 14: 1_500_000, 15: 2_000_000, 16: 6_000_000, 17: 6_000_000, 18: 8_000_000}
+                wall_cost = cost_map.get(wall_lvl, 8_000_000)
+            else:
+                cet.log(f"[WALL-UPGRADE] ({wx}, {wy}) không đọc được giá nâng tường và wall_lvl={wall_lvl} -> Bỏ qua...")
+                continue
         cet.log(f"[WALL-UPGRADE] Giá nâng 1 tường: {wall_cost:,}")
 
-        # Tường Level 18 nâng lên 19 có giá 8,000,000 -> Đã max Lv 18 theo yêu cầu, ghi nhận và bỏ qua
-        if wall_cost >= 8_000_000:
-            cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) giá {wall_cost:,} (đã đạt Level 18) -> Thêm vào danh sách Level 18 và bỏ qua...")
+        # Chỉ bỏ qua theo giá nếu vượt ngưỡng tường Lv 18->19 (8,000,000)
+        if wall_cost >= 10_000_000:
+            cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) giá {wall_cost:,} (>= 10M, đã đạt Level >= {MAX_WALL_LEVEL}) -> Thêm vào danh sách bỏ qua...")
             known_l18.add((wx, wy))
             save_known_l18_coords(known_l18)
             continue
@@ -497,8 +530,9 @@ def run_wall_upgrade_session(stop_threshold=WALL_STOP_THRESHOLD_DEFAULT, max_rou
         g_now, e_now = cvg.read_home_resources(img_home)
         cet.log(f"[WALL-SESSION Vòng #{r_idx}] Kho hiện tại: Vàng = {g_now:,} | Dầu = {e_now:,}")
 
-        if g_now < 6_000_000 and e_now < 6_000_000:
-            cet.log("✅ Cả Vàng và Dầu đều < 6,000,000 (đã nâng hết sạch)! Kết thúc nâng tường, chuyển về Loop Cày.")
+        min_wall_cost = 8_000_000 if MAX_WALL_LEVEL >= 19 else 6_000_000
+        if g_now < min_wall_cost and e_now < min_wall_cost:
+            cet.log(f"✅ Cả Vàng và Dầu đều < {min_wall_cost:,} (đã nâng hết sạch)! Kết thúc nâng tường, chuyển về Loop Cày.")
             return {"ok": True, "reason": "REACHED_STOP_THRESHOLD", "gold": g_now, "elixir": e_now}
 
         if last_resources == (g_now, e_now):
@@ -512,6 +546,9 @@ def run_wall_upgrade_session(stop_threshold=WALL_STOP_THRESHOLD_DEFAULT, max_rou
 
         res = cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=stop_threshold)
         cet.log(f"[WALL-SESSION Vòng #{r_idx}] Kết quả: {res}")
+        if res == "RECOVERY_RELAUNCHED":
+            no_change_count = 0
+            continue
         time.sleep(1.5)
 
         if res in ("DONE_REACHED_STOP_THRESHOLD", "INSUFFICIENT_RESOURCES", "SEARCH_EXHAUSTED"):

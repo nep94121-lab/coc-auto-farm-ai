@@ -3,25 +3,20 @@
     "target_builders": 6,
     "allow_goblin_builder": false,
     "max_scrolls_to_search": 12,
-    "fallback_targets": [
-      "Grand Warden",
-      "Barbarian King",
-      "Archer Queen",
-      "Royal Champion",
-      "Minion Prince",
-      "Dragon Duke"
-    ],
+    "fallback_targets": [],
     "selection_strategy": "highest_level_first",
-    "focus_mode": "focus_until_max",
+    "focus_mode": "wizard_towers_4_reserve_1_for_wall",
     "priority_targets": [
       {
         "max_level": 17,
         "name": "Wizard Tower",
-        "target_count": 6,
+        "target_count": 4,
         "selection_order": "highest_level_under_max",
-        "notes": "Tat ca tho xay chi nang Thap Phap Su (Wizard Tower) len max, uu tien thap co level cao nhat truoc"
+        "notes": "Uu tien giu du 4 Wizard Tower cao nhat (< Lv 17) cung voi Lab & Hero Pets; luon de thua it nhat 1 tho xay trong de nang tuong Lv 19, khong tu nang cong trinh/tuong khac"
       }
-    ]
+    ],
+    "reserve_idle_builders": 1,
+    "auto_fallback": false
   },
   "research_priority": {
     "allow_goblin_researcher": false,
@@ -37,11 +32,23 @@
     "normal_buffer_minutes": 3,
     "notes": "Hen thuc day khi slot som nhat (Lab / Pet / Builder) hoan thanh +3 phut buffer"
   },
+  "farm_avg_rates_per_hour": {
+    "gold": 29000000,
+    "elixir": 29000000,
+    "dark_elixir": 150000,
+    "notes": "Toc do trung binh thuc te duoi OpenGL 30 FPS (Gold ~29M/h, Elixir ~29M/h, Dark Elixir ~150k/h)"
+  },
+  "insufficient_resource_policy": {
+    "buffer_minutes": 3,
+    "pause_wall_when_waiting_priority": true,
+    "notes": "Khi den han Lab/Pet/Wizard Tower ma thieu tai nguyen do vua xa tuong, bat pause_wall_drain=true (--no-wall tam), tinh wait_sec = ceil(thieu / toc_do_trung_binh) + 3p, dat hen gio uu tien nang xong roi moi mo lai vong lap tuong"
+  },
   "resource_stop_thresholds": {
     "gold": 24000000,
     "elixir": 24000000,
     "notes": "Cay tai nguyen den khi day kho: Vang >= 24M, Dau tim >= 24M, Dau den >= 320k",
     "dark_elixir": 320000,
-    "wall_return_to_farm": 0
+    "wall_return_to_farm": 0,
+    "max_wall_level": 19
   }
 }

@@ -387,4 +387,48 @@ def test_enemy_loot_2x_yellow_cake_text():
     # Đặt khối bánh trắng giả lập ngay bên phải (>26px) để đảm bảo không đọc nhầm số 2x
     crop[15:35, cur_x + 15 : cur_x + 50] = (230, 230, 240)
     assert cvg.read_coc_number(crop) == 1647718
+def test_resource_wait_plan_and_wall_pause_toggle(tmp_path, monkeypatch):
+    sched_path = tmp_path / "upgrade_schedule_state.json"
+    monkeypatch.setattr(umt, "DEFAULT_SCHEDULE_STATE_PATH", str(sched_path))
 
+    plan = umt.compute_resource_wait_plan(
+        required=20000000,
+        current=5500000,
+        resource_type="gold",
+        rate_per_hour=29000000,
+        buffer_minutes=3,
+        target_name="Wizard Tower",
+        slot_type="builder",
+        save_state=True,
+        pause_wall=True,
+    )
+    assert plan["ready_now"] is False
+    assert plan["missing"] == 14500000
+    assert plan["wait_resource_sec"] == 1800
+    assert plan["buffer_sec"] == 180
+    assert plan["wait_total_sec"] == 1980
+    state = umt.load_schedule_state()
+    assert state["pause_wall_drain"] is True
+    assert state["pending_resource_wait"]["target_name"] == "Wizard Tower"
+
+    ready_plan = umt.compute_resource_wait_plan(
+        required=20000000,
+        current=21000000,
+        resource_type="gold",
+        save_state=True,
+        pause_wall=True,
+    )
+    assert ready_plan["ready_now"] is True
+    assert ready_plan["wait_total_sec"] == 0
+    assert umt.load_schedule_state()["pause_wall_drain"] is False
+
+
+def test_priority_config_reserves_one_builder_for_wall():
+    cfg = umt.load_upgrade_priority_config()
+    bf = cfg["builder_focus"]
+    assert bf["reserve_idle_builders"] == 1
+    assert bf["priority_targets"][0]["name"] == "Wizard Tower"
+    assert bf["priority_targets"][0]["target_count"] == 4
+    rates = cfg["farm_avg_rates_per_hour"]
+    assert rates["gold"] > 0 and rates["elixir"] > 0 and rates["dark_elixir"] > 0
+    assert cfg["insufficient_resource_policy"]["pause_wall_when_waiting_priority"] is True

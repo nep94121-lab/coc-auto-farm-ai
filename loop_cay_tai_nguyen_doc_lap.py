@@ -46,6 +46,13 @@ def load_dynamic_thresholds():
         )
 
 
+def is_wall_drain_paused():
+    try:
+        return bool(umt.load_schedule_state().get("pause_wall_drain", False))
+    except Exception:
+        return False
+
+
 def write_loop_error_alert(reason, cycle=0, exc_text="", screenshot=None):
     """Ghi cảnh báo lỗi có cấu trúc và ảnh chụp hiện trường để AI điều phối xử lý sự cố."""
     os.makedirs(RUNTIME_DIR, exist_ok=True)
@@ -277,6 +284,19 @@ def handle_home_resource_decision(gold, elixir, dark_elixir, cycle, phase_label,
             "stop_dark_elixir_threshold": de_th,
         })
         return "STOP_FARM_ONLY"
+
+    if is_wall_drain_paused():
+        cet.log("⏸️ [TẠM HOÃN XẢ TƯỜNG] Đang ưu tiên giữ tài nguyên chờ nâng cấp (pause_wall_drain=True) -> Không xả tường!")
+        write_farm_status({
+            "phase": "paused_wall_waiting_priority_upgrade",
+            "cycle": cycle,
+            "home_gold": gold,
+            "home_elixir": elixir,
+            "home_dark_elixir": dark_elixir,
+            "pause_wall_drain": True,
+        })
+        time.sleep(5.0)
+        return "CONTINUE_FARM"
 
     cet.log(f"🧱 >>> DỪNG CÀY -> GỌI CON NÂNG TƯỜNG RA NÂNG XUỐNG KHOẢNG {wall_th:,}! <<<")
     write_farm_status({
