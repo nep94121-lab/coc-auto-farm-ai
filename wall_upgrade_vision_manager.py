@@ -434,9 +434,7 @@ def select_wall_via_build_menu(target_cost=8_000_000):
     import upgrade_manager_tools as umt
     umt.close_upgrade_panel_to_home(verify=True)
     umt.open_and_filter_build_menu(sleep_sec=0.8)
-    for _ in range(4):
-        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.25)
-    for _ in range(8):
+    for _ in range(13):
         img = capture_full_screen()
         cy = find_cost_row_y_in_build_panel(img, target_cost=target_cost)
         if cy is not None:
@@ -448,7 +446,7 @@ def select_wall_via_build_menu(target_cost=8_000_000):
                 if lvl == 0 or not is_maxed_wall_level_reading(lvl, ai_read_hammer_cost(full)):
                     return full
             cet.tap(400, 500, sleep_sec=0.3)
-        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.35)
+        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.45)
     umt.close_upgrade_panel_to_home(verify=True)
     return None
 
