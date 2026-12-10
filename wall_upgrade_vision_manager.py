@@ -485,10 +485,13 @@ def select_wall_via_build_menu(target_cost=8_000_000):
     umt.open_build_panel(sleep_sec=0.6)
     img0 = capture_full_screen()
     if _is_build_filter_active(img0):
-        umt.apply_build_filter(sleep_sec=0.5)
-    umt.apply_build_filter(sleep_sec=0.6)
+        umt.apply_build_filter(sleep_sec=0.6)
+    umt.apply_build_filter(sleep_sec=0.7)
+    img1 = capture_full_screen()
+    if not _is_build_filter_active(img1):
+        umt.apply_build_filter(sleep_sec=0.7)
 
-    for _ in range(11):
+    for _ in range(18):
         img = capture_full_screen()
         for cy in find_cost_rows_y_in_build_panel(img, target_cost=target_cost):
             cet.tap(1850, cy, sleep_sec=0.9)
@@ -505,7 +508,7 @@ def select_wall_via_build_menu(target_cost=8_000_000):
                     return full
             cet.tap(400, 500, sleep_sec=0.3)
             umt.open_build_panel(sleep_sec=0.7)
-        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.75)
+        cet.swipe(1904, 720, 1904, 240, duration_ms=550, sleep_sec=0.75)
 
     umt.close_upgrade_panel_to_home(verify=True)
     return None
