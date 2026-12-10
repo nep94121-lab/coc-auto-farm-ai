@@ -469,4 +469,16 @@ def test_wall_build_menu_cost_band_and_max_level_guard():
     bar[820:900, 620:700] = (200, 30, 200)
     bar[820:900, 450:520] = (30, 200, 230)
     assert wum._is_open_drawer_wall_selected(bar) is True
+    red_img = np.full((1080, 2220, 3), (45, 70, 95), dtype=np.uint8)
+    cx = 1975
+    for ch in "8000000":
+        tpl = cvg.DIGIT_TPLS[ch]
+        wd = 16
+        hd = 22
+        patch = cv2.resize((tpl > 0.4).astype(np.uint8) * 255, (wd, hd), interpolation=cv2.INTER_NEAREST)
+        ys, xs = np.where(patch > 0)
+        red_img[580 + ys, cx + xs] = (95, 115, 240)
+        cx += wd + 4
+    rrows = wum.find_cost_rows_y_in_build_panel(red_img, target_cost=8_000_000)
+    assert len(rrows) == 1 and 555 <= rrows[0] <= 595
 
