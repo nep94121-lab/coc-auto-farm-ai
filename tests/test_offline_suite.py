@@ -432,3 +432,27 @@ def test_priority_config_reserves_one_builder_for_wall():
     rates = cfg["farm_avg_rates_per_hour"]
     assert rates["gold"] > 0 and rates["elixir"] > 0 and rates["dark_elixir"] > 0
     assert cfg["insufficient_resource_policy"]["pause_wall_when_waiting_priority"] is True
+def test_wall_build_menu_cost_band_and_max_level_guard():
+    import wall_upgrade_vision_manager as wum
+
+    assert wum.is_maxed_wall_level_reading(19, 10_000_000) is True
+    assert wum.is_maxed_wall_level_reading(18, 8_000_000) is False
+    assert wum.is_maxed_wall_level_reading(19, 8_000_000) is False
+    assert wum.is_maxed_wall_level_reading(62, 0) is False
+
+    img = np.full((1080, 2220, 3), (45, 70, 95), dtype=np.uint8)
+    cur_x = 1975
+    for ch in "8000000":
+        tpl = cvg.DIGIT_TPLS[ch]
+        w_d = 10 if ch == "1" else 16
+        h_d = 22
+        patch = cv2.resize((tpl > 0.4).astype(np.uint8) * 255, (w_d, h_d), interpolation=cv2.INTER_NEAREST)
+        img[579 : 579 + h_d + 2, cur_x - 1 : cur_x + w_d + 1] = (15, 15, 15)
+        ys, xs = np.where(patch > 0)
+        img[580 + ys, cur_x + xs] = (240, 240, 240)
+        cur_x += w_d + 4
+    cy = wum.find_cost_row_y_in_build_panel(img, target_cost=8_000_000)
+    assert cy is not None and 565 <= cy <= 605
+    img2 = np.full((1080, 2220, 3), (45, 70, 95), dtype=np.uint8)
+    img2[920:935, 1960:2100] = (240, 240, 240)
+    assert wum.find_cost_row_y_in_build_panel(img2, target_cost=8_000_000) is None

@@ -347,6 +347,112 @@ def find_l17_white_wall_candidates(full_img, max_points=45):
     return pts
 
 
+def find_cost_row_y_in_build_panel(full_img, target_cost=8_000_000):
+    """Tìm tọa độ y dòng nâng cấp có giá bằng target_cost trong bảng Build."""
+    if full_img is None or full_img.size == 0 or full_img.shape[0] < 940 or full_img.shape[1] < 2170:
+        return None
+    col = full_img[115:935, 1940:2165]
+    b, g, r = col[:, :, 0], col[:, :, 1], col[:, :, 2]
+    bright = ((r > 190) & (g > 180) & (b > 170)).astype(np.uint8) * 255
+    row_sum = np.sum(bright > 0, axis=1)
+    in_band, bands, y_start = False, [], 0
+    for y_idx, cnt in enumerate(row_sum):
+        if cnt >= 5 and not in_band:
+            in_band, y_start = True, y_idx
+        elif cnt < 5 and in_band:
+            in_band = False
+            if y_idx - y_start >= 10:
+                bands.append((115 + y_start, 115 + y_idx))
+    if in_band and len(row_sum) - y_start >= 10:
+        bands.append((115 + y_start, 115 + len(row_sum)))
+    for y1, y2 in bands:
+        crop = full_img[max(110, y1 - 8) : min(940, y2 + 8), 1935:2168]
+        if cvg.read_coc_number(crop) == int(target_cost):
+            return max(140, (y1 + y2) // 2 - 15)
+    return None
+
+
+def is_maxed_wall_level_reading(wall_lvl, wall_cost=0):
+    """Chỉ coi là tường max khi wall_lvl trong [MAX, MAX+1] và giá không phải 8M."""
+    if wall_cost == 8_000_000 and MAX_WALL_LEVEL >= 19:
+        return False
+    return MAX_WALL_LEVEL <= int(wall_lvl) <= (MAX_WALL_LEVEL + 1)
+
+
+def _execute_selected_wall_upgrade(full, resource="auto", reselect_fn=None):
+    """Thực thi nâng 1-4 viên tường từ màn hình đã chọn đúng Wall hợp lệ."""
+    wall_lvl = ai_read_wall_level(full)
+    wall_cost = ai_read_hammer_cost(full)
+    if wall_cost <= 0:
+        if wall_lvl >= 13:
+            wall_cost = {13: 1_000_000, 14: 1_500_000, 15: 2_000_000, 16: 6_000_000, 17: 6_000_000, 18: 8_000_000}.get(wall_lvl, 8_000_000)
+        else:
+            return None
+    if wall_cost >= 10_000_000:
+        return "SKIP_MAX_COST"
+    g, e = cvg.read_home_resources(full)
+    cet.log(f"[WALL-UPGRADE] Kho hiện tại: Vàng = {g:,} | Dầu = {e:,}")
+    if g < wall_cost and e < wall_cost:
+        cet.close_all_modals()
+        return "DONE_REACHED_STOP_THRESHOLD"
+    tres = resource
+    if tres == "auto":
+        if g >= wall_cost and (e < wall_cost or g >= e): tres = "gold"
+        elif e >= wall_cost: tres = "elixir"
+        else: return "INSUFFICIENT_RESOURCES"
+    if tres == "elixir": dbl, sgl, avail, lbl = BTN_DOUBLE_HAMMER_ELIXIR, BTN_SINGLE_HAMMER_ELIXIR, e, "Dầu tím"
+    else: dbl, sgl, avail, lbl = BTN_DOUBLE_HAMMER_GOLD, BTN_SINGLE_HAMMER_GOLD, g, "Vàng"
+    if avail < wall_cost: return f"INSUFFICIENT_{tres.upper()}"
+    n = min(4, max(1, int(avail // wall_cost)))
+    cnt = n
+    if n > 1:
+        cet.log(f"[WALL-UPGRADE] Nâng {n} tường bằng {lbl} ({avail:,} / {wall_cost:,})...")
+        tap(BTN_UPGRADE_MORE, delay=1.2); time.sleep(0.8)
+        im = capture_full_screen()
+        if im is not None and is_valid_wall_menu(im):
+            rc = im[750:860, 1430:1570]
+            compact = int(np.sum((rc[:, :, 0] > 170) & (rc[:, :, 2] < 70))) > 5000
+            add1 = (895, 800) if compact else BTN_ADD_1
+            dbtn = ((1305, 800) if tres == "elixir" else (1100, 800)) if compact else dbl
+            for _ in range(n - 1): tap(add1, delay=0.9); time.sleep(0.7)
+            tap(dbtn, delay=1.2); time.sleep(1.0)
+            tap(BTN_CONFIRM_OKAY, delay=1.5); time.sleep(1.5)
+        else:
+            cet.log(f"[WALL-UPGRADE] Upgrade More không mở thanh chọn nhiều -> Chuyển sang nâng 1 tường bằng {lbl}...")
+            tap((890, 698), delay=0.6); tap(POINT_SAFE_DESELECT, delay=0.5)
+            if reselect_fn is not None: reselect_fn()
+            tap(sgl, delay=0.9); tap(BTN_SINGLE_CONFIRM, delay=1.4); cnt = 1
+    else:
+        cet.log(f"[WALL-UPGRADE] Nâng 1 tường bằng {lbl} ({avail:,} / {wall_cost:,})...")
+        tap(sgl, delay=0.9); tap(BTN_SINGLE_CONFIRM, delay=1.4); cnt = 1
+    cet.log(f"[WALL-UPGRADE] Hoàn tất nâng {cnt} tường bằng {lbl}.")
+    return f"UPGRADE_{cnt}_WALLS_{tres.upper()}_SUCCESS"
+
+
+def select_wall_via_build_menu(target_cost=8_000_000):
+    """Mở Buildings & Heroes đã lọc tăng dần, bấm dòng Wall (8M) và đóng drawer giữ thanh tường."""
+    import upgrade_manager_tools as umt
+    umt.close_upgrade_panel_to_home(verify=True)
+    umt.open_and_filter_build_menu(sleep_sec=0.8)
+    for _ in range(4):
+        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.25)
+    for _ in range(8):
+        img = capture_full_screen()
+        cy = find_cost_row_y_in_build_panel(img, target_cost=target_cost)
+        if cy is not None:
+            cet.tap(1850, cy, sleep_sec=0.9)
+            cet.tap(2165, 41, sleep_sec=0.8)
+            full = capture_full_screen()
+            if full is not None and is_valid_wall_menu(full):
+                lvl = ai_read_wall_level(full)
+                if lvl == 0 or not is_maxed_wall_level_reading(lvl, ai_read_hammer_cost(full)):
+                    return full
+            cet.tap(400, 500, sleep_sec=0.3)
+        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.35)
+    umt.close_upgrade_panel_to_home(verify=True)
+    return None
+
+
 def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=WALL_STOP_THRESHOLD_DEFAULT):
     """
     Thực thi 1 đợt nâng tường AI Vision (Level < 18) từ kho tài nguyên thực tế, dừng trước Gem:
@@ -371,6 +477,13 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
         f"[WALL-UPGRADE] Vision phát hiện {len(visual_pts)} điểm tường trắng Lv17; "
         f"dự phòng thêm {len(grid_filtered)} điểm lưới (đã loại {len(known_l18)} Lv18)."
     )
+    if MAX_WALL_LEVEL >= 19 and len(known_l18) >= 240:
+        cet.log("[WALL-UPGRADE] Số điểm Lv19 đã lưu >= 240 -> Ưu tiên mở Buildings & Heroes chọn thẳng tường Lv 18...")
+        direct_full = select_wall_via_build_menu(target_cost=8_000_000)
+        if direct_full is not None:
+            res = _execute_selected_wall_upgrade(direct_full, resource=resource, reselect_fn=lambda: select_wall_via_build_menu(target_cost=8_000_000))
+            if res and res != "SKIP_MAX_COST":
+                return res
 
     no_menu_streak = 0
     for idx, (wx, wy) in enumerate(candidates, 1):
@@ -382,7 +495,7 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
 
         wall_lvl = ai_read_wall_level(full)
         if not is_valid_wall_menu(full):
-            if wall_lvl >= MAX_WALL_LEVEL and cvg.is_five_button_wall_bar(full):
+            if is_maxed_wall_level_reading(wall_lvl, ai_read_hammer_cost(full)) and cvg.is_five_button_wall_bar(full):
                 cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) đã max Level {wall_lvl} -> Lưu vào danh sách bỏ qua...")
                 known_l18.add((wx, wy))
                 save_known_l18_coords(known_l18)
@@ -400,15 +513,14 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
                 return "RECOVERY_RELAUNCHED"
             continue
         no_menu_streak = 0
+        wall_cost = ai_read_hammer_cost(full)
         if wall_lvl > 0:
             cet.log(f"[WALL-UPGRADE] Đọc thấy: Wall Level {wall_lvl}")
-            if wall_lvl >= MAX_WALL_LEVEL:
-                cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) đã Level {wall_lvl} (>= {MAX_WALL_LEVEL}) -> Thêm vào danh sách Level 18 và bỏ qua...")
+            if is_maxed_wall_level_reading(wall_lvl, wall_cost):
+                cet.log(f"[WALL-UPGRADE] Tường ({wx}, {wy}) đã Level {wall_lvl} (>= {MAX_WALL_LEVEL}) -> Thêm vào danh sách bỏ qua...")
                 known_l18.add((wx, wy))
                 save_known_l18_coords(known_l18)
                 continue
-
-        wall_cost = ai_read_hammer_cost(full)
         if wall_cost <= 0:
             if wall_lvl >= 13:
                 cost_map = {13: 1_000_000, 14: 1_500_000, 15: 2_000_000, 16: 6_000_000, 17: 6_000_000, 18: 8_000_000}
@@ -507,6 +619,13 @@ def cmd_execute_wall_upgrade(start_coord=None, resource="auto", stop_threshold=W
 
         return f"UPGRADE_{upgraded_count}_WALLS_{target_res.upper()}_SUCCESS"
 
+    if MAX_WALL_LEVEL >= 19:
+        cet.log("[WALL-UPGRADE] Quét lưới không còn điểm khả dụng -> Dùng Buildings & Heroes chọn thẳng tường Lv 18...")
+        direct_full = select_wall_via_build_menu(target_cost=8_000_000)
+        if direct_full is not None:
+            res = _execute_selected_wall_upgrade(direct_full, resource=resource, reselect_fn=lambda: select_wall_via_build_menu(target_cost=8_000_000))
+            if res and res != "SKIP_MAX_COST":
+                return res
     return "SEARCH_EXHAUSTED"
 
 
