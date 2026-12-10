@@ -347,10 +347,10 @@ def find_l17_white_wall_candidates(full_img, max_points=45):
     return pts
 
 
-def find_cost_row_y_in_build_panel(full_img, target_cost=8_000_000):
-    """Tìm tọa độ y dòng nâng cấp có giá bằng target_cost trong bảng Build."""
+def find_cost_rows_y_in_build_panel(full_img, target_cost=8_000_000):
+    """Tìm tất cả tọa độ y dòng nâng cấp có giá bằng target_cost trong bảng Build."""
     if full_img is None or full_img.size == 0 or full_img.shape[0] < 940 or full_img.shape[1] < 2170:
-        return None
+        return []
     col = full_img[115:935, 1940:2165]
     b, g, r = col[:, :, 0], col[:, :, 1], col[:, :, 2]
     bright = ((r > 190) & (g > 180) & (b > 170)).astype(np.uint8) * 255
@@ -365,11 +365,42 @@ def find_cost_row_y_in_build_panel(full_img, target_cost=8_000_000):
                 bands.append((115 + y_start, 115 + y_idx))
     if in_band and len(row_sum) - y_start >= 10:
         bands.append((115 + y_start, 115 + len(row_sum)))
+    rows = []
     for y1, y2 in bands:
         crop = full_img[max(110, y1 - 8) : min(940, y2 + 8), 1935:2168]
         if cvg.read_coc_number(crop) == int(target_cost):
-            return max(140, (y1 + y2) // 2 - 15)
-    return None
+            rows.append(max(140, (y1 + y2) // 2 - 15))
+    return rows
+
+
+def find_cost_row_y_in_build_panel(full_img, target_cost=8_000_000):
+    """Tìm tọa độ y dòng nâng cấp đầu tiên có giá bằng target_cost trong bảng Build."""
+    rows = find_cost_rows_y_in_build_panel(full_img, target_cost=target_cost)
+    return rows[0] if rows else None
+
+
+def _is_build_filter_active(full_img):
+    """Kiểm tra nút lọc phễu (1672, 41) đang bật cam/vàng hay tắt xám."""
+    if full_img is None or full_img.size == 0 or full_img.shape[0] < 60 or full_img.shape[1] < 1690:
+        return False
+    patch = full_img[34:50, 1664:1680]
+    b, g, r = float(np.mean(patch[:, :, 0])), float(np.mean(patch[:, :, 1])), float(np.mean(patch[:, :, 2]))
+    return r > 180 and g > 130 and b < 90
+
+
+def _is_open_drawer_wall_selected(full_img):
+    """Xác nhận thanh Wall đã mở khi drawer Build vẫn đang mở."""
+    if full_img is None or full_img.size == 0 or full_img.shape[0] < 970 or full_img.shape[1] < 1200:
+        return False
+    ring = full_img[790:965, 830:1150]
+    blue_ring = int(np.sum((ring[:, :, 0] > 170) & (ring[:, :, 2] < 75)))
+    if blue_ring >= 3000:
+        return True
+    elix = full_img[800:950, 550:900]
+    elixir_px = int(np.sum((elix[:, :, 0] > 150) & (elix[:, :, 2] > 150) & (elix[:, :, 1] < 90)))
+    gold = full_img[800:950, 380:720]
+    gold_px = int(np.sum((gold[:, :, 2] > 200) & (gold[:, :, 1] > 170) & (gold[:, :, 0] < 80)))
+    return elixir_px >= 40 and gold_px >= 40
 
 
 def is_maxed_wall_level_reading(wall_lvl, wall_cost=0):
@@ -430,23 +461,46 @@ def _execute_selected_wall_upgrade(full, resource="auto", reselect_fn=None):
 
 
 def select_wall_via_build_menu(target_cost=8_000_000):
-    """Mở Buildings & Heroes đã lọc tăng dần, bấm dòng Wall (8M) và đóng drawer giữ thanh tường."""
+    """Mở Buildings & Heroes ở chế độ Suggested (tắt filter), bấm dòng Wall (8M) và đóng drawer giữ thanh tường."""
     import upgrade_manager_tools as umt
+
     umt.close_upgrade_panel_to_home(verify=True)
-    umt.open_and_filter_build_menu(sleep_sec=0.8)
-    for _ in range(13):
-        img = capture_full_screen()
-        cy = find_cost_row_y_in_build_panel(img, target_cost=target_cost)
-        if cy is not None:
-            cet.tap(1850, cy, sleep_sec=0.9)
-            cet.tap(2165, 41, sleep_sec=0.8)
-            full = capture_full_screen()
-            if full is not None and is_valid_wall_menu(full):
-                lvl = ai_read_wall_level(full)
-                if lvl == 0 or not is_maxed_wall_level_reading(lvl, ai_read_hammer_cost(full)):
-                    return full
-            cet.tap(400, 500, sleep_sec=0.3)
-        cet.scroll_upgrade_list(repeats=1, sleep_sec=0.45)
+    umt.open_build_panel(sleep_sec=0.8)
+    img0 = capture_full_screen()
+    if _is_build_filter_active(img0):
+        umt.apply_build_filter(sleep_sec=0.6)
+
+    def _scan_pages(max_scrolls):
+        for _ in range(max_scrolls):
+            img = capture_full_screen()
+            for cy in find_cost_rows_y_in_build_panel(img, target_cost=target_cost):
+                cet.tap(1850, cy, sleep_sec=0.8)
+                pre = capture_full_screen()
+                if not _is_open_drawer_wall_selected(pre):
+                    continue
+                cet.tap(2165, 41, sleep_sec=0.8)
+                full = capture_full_screen()
+                if full is not None and is_valid_wall_menu(full):
+                    lvl = ai_read_wall_level(full)
+                    if lvl == 0 or not is_maxed_wall_level_reading(lvl, ai_read_hammer_cost(full)):
+                        return full
+                cet.tap(400, 500, sleep_sec=0.3)
+                umt.open_build_panel(sleep_sec=0.7)
+            cet.scroll_upgrade_list(repeats=1, sleep_sec=0.4)
+        return None
+
+    found = _scan_pages(7)
+    if found is not None:
+        return found
+
+    umt.apply_build_filter(sleep_sec=0.5)
+    img_mid = capture_full_screen()
+    if _is_build_filter_active(img_mid):
+        umt.apply_build_filter(sleep_sec=0.5)
+    found = _scan_pages(7)
+    if found is not None:
+        return found
+
     umt.close_upgrade_panel_to_home(verify=True)
     return None
 

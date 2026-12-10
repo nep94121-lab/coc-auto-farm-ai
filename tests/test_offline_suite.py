@@ -456,3 +456,17 @@ def test_wall_build_menu_cost_band_and_max_level_guard():
     img2 = np.full((1080, 2220, 3), (45, 70, 95), dtype=np.uint8)
     img2[920:935, 1960:2100] = (240, 240, 240)
     assert wum.find_cost_row_y_in_build_panel(img2, target_cost=8_000_000) is None
+    rows = wum.find_cost_rows_y_in_build_panel(img, target_cost=8_000_000)
+    assert len(rows) == 1 and rows[0] == cy
+
+    btn_on = np.full((1080, 2220, 3), (48, 184, 244), dtype=np.uint8)
+    btn_off = np.full((1080, 2220, 3), (111, 118, 126), dtype=np.uint8)
+    assert wum._is_build_filter_active(btn_on) is True
+    assert wum._is_build_filter_active(btn_off) is False
+
+    bar = np.zeros((1080, 2220, 3), dtype=np.uint8)
+    assert wum._is_open_drawer_wall_selected(bar) is False
+    bar[820:900, 620:700] = (200, 30, 200)
+    bar[820:900, 450:520] = (30, 200, 230)
+    assert wum._is_open_drawer_wall_selected(bar) is True
+
